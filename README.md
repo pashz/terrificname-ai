@@ -1,120 +1,40 @@
-# TerrificName AI — ElevenLabs Hack #10 Submission
+# TerrificName AI
 
-**Voice-powered domain recommendation agent.** Speak your business idea → AI searches 412 premium domains → hear the perfect match in ~2 seconds.
+Say a business idea and hear which names of a fixed collection fit it. A small voice demo: the browser listens and speaks, a Python server asks Claude, and every name that comes back is checked against the list before it is spoken.
 
-**Live Demo:** [https://terrificname-ai.onrender.com](https://terrificname-ai.onrender.com)
+The names in `data/domains.json` are a personal collection used as test data. None of them is for sale.
 
-**Video:** [YouTube Demo](https://youtu.be/StDLOrS7pkQ)
+It was first built for ElevenHacks in May 2026 and rebuilt in December 2026. The other notes in this repository describe the first version.
 
----
+## How it works
 
-## What It Does
+1. The browser turns speech into text (Web Speech API). Typing works too.
+2. `POST /chat` takes one idea of 3 to 400 characters: `{"text": "a bakery for dogs"}`.
+3. Claude picks two or three names in a fixed shape. A name that is not in the list is dropped.
+4. The browser reads the answer aloud with its own voice.
 
-1. **Tap the orb** and describe your business idea by voice (e.g., *"I need a fintech startup domain for crypto payments"*)
-2. **Web Speech API** transcribes your speech in the browser
-3. **FastAPI backend** sends your query + full 412-domain portfolio to Claude 3.5 Sonnet
-4. **Claude reasons** over categories, tags, and brandability to return the top 3 matches
-5. **ElevenLabs TTS** voices the recommendation back naturally through the browser
+## Keys and limits
 
-## Demo
+- There is no voice key: the browser speaks. The one secret is the Anthropic key, and it stays on the server.
+- One visitor may send about 10 ideas an hour, the whole server 100 a day.
+- Long, slow or odd requests are refused before the model is asked, and so are requests that a browser sends from another website.
+- The server has three addresses: `/`, `/chat` and `/health`.
 
-[Insert GIF or screenshot of orb + conversation panel]
+The limits live in memory, so they start anew whenever the server restarts or wakes from sleep. Before the page goes online, set a spending limit on the key at Anthropic. That is the limit to rely on.
 
-## Tech Stack
-
-| Layer | Technology |
-|-------|-----------|
-| Voice STT | Web Speech API (browser-native) |
-| Voice TTS | ElevenLabs API |
-| Backend | FastAPI (Python) |
-| AI Reasoning | Claude 3.5 Sonnet |
-| Frontend | Vanilla HTML / CSS / JS (no build step) |
-| Hosting | Render (free tier) |
-| Monitoring | UptimeRobot |
-
-## Quick Start
+## Run it
 
 ```bash
-# 1. Clone the repo
-git clone https://github.com/pashz/terrificname-ai.git
-cd terrificname-ai
-
-# 2. Install dependencies
 pip install -r requirements.txt
-
-# 3. Set environment variables
-cp .env.example .env
-# Edit .env with your keys:
-#   ANTHROPIC_API_KEY=sk-ant-...
-#   ELEVENLABS_API_KEY=sk_...
-#   ELEVENLABS_VOICE_ID=21m00Tcm4TlvDq8ikWAM  # Rachel (default)
-
-# 4. Run the server
-python server.py
-
-# 5. Open http://localhost:8000 in Chrome
-# Tap the orb → speak → hear domain recommendations
+export ANTHROPIC_API_KEY=...
+python server.py            # http://localhost:8000
 ```
 
-## Project Structure
+| Setting | Default |
+|---|---|
+| `ANTHROPIC_API_KEY` | none; without it the page opens and `/chat` answers 503 |
+| `CLAUDE_MODEL` | `claude-haiku-5-5` |
+| `IDEAS_PER_VISITOR_PER_HOUR` | 10 |
+| `IDEAS_PER_DAY` | 100 |
 
-```
-terrificname-ai/
-├── server.py              # FastAPI server (/chat, /health, /docs)
-├── domain_engine.py       # Claude reasoning + domains.json loader
-├── data/
-│   └── domains.json       # 412 categorized premium domains
-├── static/
-│   └── index.html         # Voice-enabled frontend
-├── requirements.txt
-└── README.md
-```
-
-## API Endpoints
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/chat` | POST | Main query endpoint — send text, get AI response + TTS audio |
-| `/health` | GET | Health check for monitoring |
-| `/docs` | GET | Auto-generated Swagger/OpenAPI docs |
-| `/conversation-token` | GET | Token for conversation state |
-
-## Deployment
-
-### Render (Recommended — Free Tier)
-1. Connect your GitHub repo to Render
-2. Set environment variables in Render dashboard
-3. Auto-deploys on every push
-4. Note: Free tier spins down after 15 min inactivity (first request may take ~30s to wake)
-
-### Railway
-- $5 free credit, no sleep mode
-- Better for demo day traffic
-
-### Fly.io
-- `fly launch` → free allowances available
-
-## Browser Support
-
-- **Chrome**: Full voice support (Web Speech API)
-- **Edge/Opera/Safari**: Text mode fallback by design
-- **Mobile Chrome**: Supported
-
-## Fallback Mode
-
-If voice input fails or browser is unsupported, the frontend automatically switches to text mode:
-- Type your business idea
-- Backend returns Claude response via HTTP
-- Frontend auto-plays ElevenLabs TTS via REST API
-
-## Keep Alive
-
-See [KEEP_ALIVE.md](KEEP_ALIVE.md) for the 1-line ping setup to prevent Render free tier spin-down.
-
-## License
-
-MIT License — see [LICENSE](LICENSE) file.
-
----
-
-Built for [ElevenLabs Hack #10](https://elevenlabs.io/hackathon) — Speech Engine category.
+Tests, with a stand-in for Claude: `pip install pytest httpx` and `python -m pytest -q`.
