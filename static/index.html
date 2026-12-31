@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>TerrificName AI — Voice Domain Broker</title>
+<title>TerrificName AI: names for your idea, by voice</title>
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 :root {
@@ -333,14 +333,14 @@ h1 {
 </head>
 <body>
 
-<div class="badge">ElevenLabs Hack #10 — Speech Engine</div>
-<h1>Find your perfect<br>domain by voice</h1>
-<p class="subtitle">Describe your business idea out loud. Our AI searches 412 hand-curated premium domains and speaks the best matches back to you instantly.</p>
+<div class="badge">A voice demo</div>
+<h1>Say your idea,<br>hear the names that fit</h1>
+<p class="subtitle">Describe a business idea out loud. The demo compares it with a personal collection of about 400 domain names and speaks the best matches. The names are not for sale.</p>
 
 <div class="error-bar" id="error-bar"></div>
 
 <div class="input-area" id="input-area">
-  <input type="text" id="text-input" placeholder="Describe your business idea (e.g., fintech startup)..." />
+  <input type="text" id="text-input" maxlength="400" aria-label="Your business idea" placeholder="Describe your business idea (e.g., fintech startup)..." />
   <button id="send-btn" onclick="sendText()">Send</button>
 </div>
 
@@ -374,14 +374,13 @@ h1 {
 <div class="mode-toggle" id="mode-toggle" onclick="toggleMode()">Switch to text input mode</div>
 
 <div class="footer">
-  412 curated domains · Powered by ElevenLabs TTS + Claude · <a href="https://terrificname.com" target="_blank">terrificname.com</a>
+  Your words go to Claude, by Anthropic, to find the names. Some browsers, Chrome among them, send speech to their maker to turn it into text. Do not say anything private.
 </div>
 
 <script>
 // ── State ─────────────────────────────────────────────────────────────────────
 let isTextMode = false;
 let isProcessing = false;
-let currentAudio = null;
 let recognition = null;
 let isListening = false;
 let turns = [];
@@ -459,7 +458,7 @@ function clearConversation() {
   turns = [];
   renderTranscript();
   setStatus(isTextMode ? 'Type your business idea and hit Send' : 'Tap the orb and describe your business idea');
-  if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
 }
 
 // ── Mode Toggle ─────────────────────────────────────────────────────────────
@@ -478,13 +477,6 @@ function toggleMode() {
   clearError();
 }
 
-// ── Stateless API messages ────────────────────────────────────────────────────
-function buildMessages() {
-  const lastUser = turns.slice().reverse().find(t => t.role === 'user');
-  if (!lastUser) return [];
-  return [{ role: 'user', content: lastUser.text }];
-}
-
 // ── Send Text (Text Mode) ───────────────────────────────────────────────────
 async function sendText() {
   if (isProcessing) return;
@@ -501,7 +493,7 @@ async function sendText() {
     const res = await fetch('/chat', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ messages: buildMessages() })
+      body: JSON.stringify({ text: text.slice(0, 400) })
     });
 
     const contentType = res.headers.get('content-type') || '';
@@ -680,7 +672,7 @@ async function handleVoiceInput(text) {
     const res = await fetch('/chat', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ messages: buildMessages() })
+      body: JSON.stringify({ text: text.slice(0, 400) })
     });
     
     const contentType = res.headers.get('content-type') || '';
@@ -710,63 +702,19 @@ async function handleVoiceInput(text) {
   }
 }
 
-// ── ElevenLabs TTS ─────────────────────────────────────────────────────────────
-async function speakText(text) {
-  try {
-    const res = await fetch('/conversation-token');
-    if (!res.ok) {
-      console.log('Token endpoint returned', res.status, '- TTS skipped');
-      return;
-    }
-    const data = await res.json();
-    if (data.error || !data.api_key) {
-      console.log('No API key for TTS');
-      return;
-    }
-    
-    const ttsRes = await fetch('https://api.elevenlabs.io/v1/text-to-speech/' + (data.voice_id || '21m00Tcm4TlvDq8ikWAM'), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'xi-api-key': data.api_key
-      },
-      body: JSON.stringify({
-        text: text,
-        model_id: 'eleven_turbo_v2',
-        voice_settings: { stability: 0.5, similarity_boost: 0.75 }
-      })
-    });
-    
-    if (!ttsRes.ok) {
-      console.log('TTS failed:', ttsRes.status);
-      return;
-    }
-    
-    const blob = await ttsRes.blob();
-    const url = URL.createObjectURL(blob);
-    if (currentAudio) { currentAudio.pause(); currentAudio = null; }
-    currentAudio = new Audio(url);
-    
-    return new Promise((resolve) => {
-      currentAudio.onended = resolve;
-      currentAudio.onerror = resolve;
-      currentAudio.play().catch(() => resolve());
-    });
-  } catch (err) {
-    console.error('TTS error:', err);
-  }
+// ── Speaking: the browser's own voice ─────────────────────────────────────────
+function speakText(text) {
+  if (!window.speechSynthesis) return Promise.resolve();
+  window.speechSynthesis.cancel();
+  return new Promise((resolve) => {
+    const words = new SpeechSynthesisUtterance(text.replace(/\.(?=[a-z])/g, ' dot '));
+    words.lang = 'en-US';
+    words.onend = resolve;
+    words.onerror = resolve;
+    setTimeout(resolve, 30000);
+    window.speechSynthesis.speak(words);
+  });
 }
-
-// ── Init ────────────────────────────────────────────────────────────────────
-window.addEventListener('load', () => {
-  // Pre-warm speech API for faster permission prompt in Chrome
-  if (window.SpeechRecognition || window.webkitSpeechRecognition) {
-    const warmup = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
-    warmup.lang = 'en-US';
-    try { warmup.start(); } catch(e) {}
-    setTimeout(() => { try { warmup.stop(); } catch(e) {} }, 50);
-  }
-});
 </script>
 </body>
 </html>
